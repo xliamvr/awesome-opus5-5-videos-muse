@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Espresso Martini — Recipe Motion Graphic</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#14100d; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; min-height:100vh; font-family:Georgia,serif; }
+  canvas { width:min(96vw,880px); aspect-ratio:16/9; border-radius:14px;
+           box-shadow:0 24px 60px rgba(0,0,0,.55); }
+  button { margin-top:16px; padding:10px 26px; border:1px solid #c9a35c; border-radius:999px;
+           background:transparent; color:#e8d5ae; font:600 14px system-ui,sans-serif; cursor:pointer; }
+  button:hover { background:#c9a35c; color:#14100d; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1280" height="720"></canvas>
+<button id="replay" type="button">↻ Putar Ulang</button>
+<script>
+"use strict";
+/* ===== PARAMETER (ubah di sini saja) ===== */
+const CONFIG = {
+  duration: 30,                 // detik, sesuai prompt asli
+  title: "ESPRESSO MARTINI",
+  subtitle: "resep lengkap, dari gelas kosong sampai jadi",
+  colors: { bg:"#1d1712", ink:"#f3e7cf", gold:"#c9a35c", muted:"#a68f6d" },
+  steps: [                      // [mulai, selesai, label, takaran, warna cairan, tinggi isi 0..1]
+    [ 3,  8, "Es batu",        "penuh",  null,      0.00],
+    [ 8, 13, "Vodka",          "60 ml",  "#d9c9a3", 0.34],
+    [13, 18, "Coffee liqueur", "30 ml",  "#5a3421", 0.52],
+    [18, 23, "Espresso",       "30 ml",  "#2b1a10", 0.70],
+    [23, 27, "Kocok & saring", "15 dtk", "#8a5a33", 0.78],
+    [27, 30, "3 biji kopi",    "garnish","#8a5a33", 0.78]
+  ]
+};
+const cv = document.getElementById("stage"), ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height;
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const ease = v => { v = clamp01(v); return v * v * (3 - 2 * v); };       // smoothstep
+const seg = (t, a, b) => ease((t - a) / (b - a));                        // progres 0..1 dalam segmen
+const lerp = (a, b, k) => a + (b - a) * k;
+
+function drawGlass(fill, liquid, foam, ice, shake) {
+  const cx = W / 2 + (shake ? Math.sin(performance.now() / 28) * 7 : 0);
+  const topY = 210, botY = 470, topHalf = 190, botHalf = 34;            // gelas martini (kerucut)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - topHalf, topY); ctx.lineTo(cx + topHalf, topY);
+  ctx.lineTo(cx + botHalf, botY); ctx.lineTo(cx - botHalf, botY); ctx.closePath();
+  ctx.clip();
+  if (fill > 0) {                                                        // cairan naik dari bawah
+    const y = lerp(botY, topY + 26, fill);
+    ctx.fillStyle = liquid; ctx.fillRect(cx - topHalf, y, topHalf * 2, botY - y);
+    if (foam > 0) { ctx.fillStyle = `rgba(232,213,174,${foam})`;
+      ctx.fillRect(cx - topHalf, y, topHalf * 2, 16); }
+  }
+  ctx.fillStyle = "rgba(220,235,245,.85)";                               // es batu
+  for (let i = 0; i < Math.round(ice * 6); i++) {
+    const x = cx - 120 + (i % 3) * 95, y = 300 + Math.floor(i / 3) * 78;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(i * .5);
+    ctx.fillRect(-30, -30, 60, 60); ctx.restore();
+  }
+  ctx.restore();
+  ctx.strokeStyle = "rgba(243,231,207,.9)"; ctx.lineWidth = 4;           // garis gelas + kaki
+  ctx.beginPath();
+  ctx.moveTo(cx - topHalf, topY); ctx.lineTo(cx - botHalf, botY);
+  ctx.lineTo(cx + botHalf, botY); ctx.lineTo(cx + topHalf, topY);
+  ctx.moveTo(cx, botY); ctx.lineTo(cx, 575);
+  ctx.moveTo(cx - 105, 578); ctx.lineTo(cx + 105, 578); ctx.stroke();
+  return cx;
+}
+
+function draw(t) {
+  const C = CONFIG.colors;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.globalAlpha = seg(t, 0, 1.2);
+  ctx.fillStyle = C.ink; ctx.font = "700 54px Georgia,serif";
+  ctx.fillText(CONFIG.title, W / 2, 105);
+  ctx.fillStyle = C.muted; ctx.font = "italic 25px Georgia,serif";
+  ctx.fillText(CONFIG.subtitle, W / 2, 148);
+  ctx.globalAlpha = 1;
+
+  let fill = 0, liquid = "#d9c9a3", ice = seg(t, 3, 8);
+  for (const [a, b, , , color, level] of CONFIG.steps) {
+    if (color && t >= a) { liquid = color; fill = Math.max(fill, level * seg(t, a, b)); }
+  }
+  const foam = seg(t, 23, 27), shaking = t >= 23 && t < 27;
+  if (t >= 23) ice = 1 - seg(t, 23, 25);                                 // es hilang saat disaring
+  const cx = drawGlass(fill, liquid, foam, ice, shaking);
+
+  if (t >= 27) {                                                         // garnish: 3 biji kopi
+    ctx.fillStyle = "#241207";
+    [-46, 0, 46].forEach((dx, i) => {
+      ctx.save(); ctx.translate(cx + dx, 246 + (i === 1 ? -8 : 4)); ctx.rotate(dx / 60);
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    });
+  }
+  CONFIG.steps.forEach(([a, b, label, amount], i) => {                  // label bahan + takaran
+    const k = seg(t, a, a + .8); if (k <= 0) return;
+    const left = i % 2 === 0, x = left ? 215 : W - 215, y = 250 + Math.floor(i / 2) * 118;
+    ctx.globalAlpha = k; ctx.textAlign = left ? "right" : "left";
+    ctx.fillStyle = C.gold; ctx.font = "700 31px system-ui,sans-serif";
+    ctx.fillText(label, x, y);
+    ctx.fillStyle = C.ink; ctx.font = "400 27px system-ui,sans-serif";
+    ctx.fillText(amount, x, y + 38);
+    ctx.globalAlpha = 1;
+  });
+  ctx.fillStyle = "rgba(243,231,207,.18)"; ctx.fillRect(140, 648, W - 280, 6);   // progress
+  ctx.fillStyle = C.gold; ctx.fillRect(140, 648, (W - 280) * clamp01(t / CONFIG.duration), 6);
+  ctx.textAlign = "center"; ctx.fillStyle = C.muted; ctx.font = "400 22px system-ui,sans-serif";
+  ctx.fillText(Math.min(CONFIG.duration, Math.floor(t)) + "s / " + CONFIG.duration + "s", W / 2, 692);
+}
+
+let start = null;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(now) {
+  if (start === null) start = now;
+  const t = (now - start) / 1000;
+  draw(Math.min(t, CONFIG.duration));
+  if (t < CONFIG.duration) requestAnimationFrame(frame);
+}
+function play() { start = null; reduced ? draw(CONFIG.duration) : requestAnimationFrame(frame); }
+document.getElementById("replay").addEventListener("click", play);
+play();
+</script>
+</body>
+</html>

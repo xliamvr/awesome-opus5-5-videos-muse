@@ -1,0 +1,5 @@
+name: "motion_animation_prompts"
+title: "Motion Animation from Prompt Library"
+description: "Create editable motion graphics, explainer, 3D scene or interactive animations as one HTML file by adapting proven prompts from the awesome-opus5-5-videos library, for any brief asking for an animated video, intro, logo reveal or moving visual."
+category: "Work and knowledge"
+include_in_prompt: true

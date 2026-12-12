@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Motion Animation</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0d0b09; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; min-height:100vh; font-family:Georgia,serif; }
+  canvas { width:min(96vw,880px); aspect-ratio:16/9; border-radius:14px;
+           box-shadow:0 24px 60px rgba(0,0,0,.55); }
+  button { margin-top:16px; padding:10px 26px; border:1px solid #c9a35c; border-radius:999px;
+           background:transparent; color:#e8d5ae; font:600 14px system-ui,sans-serif; cursor:pointer; }
+  button:hover { background:#c9a35c; color:#0d0b09; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1280" height="720"></canvas>
+<button id="replay" type="button">↻ Putar Ulang</button>
+<script>
+"use strict";
+/* ===== PARAMETER: edit only this block for revisions ===== */
+const CONFIG = {
+  duration: 12,                       // seconds
+  title: "OLYMPUS FORGE",
+  subtitle: "ditempa untuk naik",
+  colors: { bg:"#14100d", ink:"#f3e7cf", gold:"#c9a35c", muted:"#a68f6d" },
+  beats: [                            // [start, end, caption]
+    [0, 4, "partikel berkumpul"],
+    [4, 8, "cincin menyala"],
+    [8, 12, "nama terungkap"]
+  ]
+};
+const cv = document.getElementById("stage"), ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height, CX = W / 2, CY = H / 2 - 30;
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const ease = v => { v = clamp01(v); return v * v * (3 - 2 * v); };
+const seg = (t, a, b) => ease((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+/* Deterministic pseudo-random so every replay and every frame t is identical */
+const rand = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const PARTICLES = Array.from({ length: 140 }, (_, i) => ({
+  angle: rand(i) * Math.PI * 2,
+  radius: 90 + rand(i + 500) * 330,
+  size: 1.5 + rand(i + 900) * 3.5,
+  drift: 0.15 + rand(i + 1300) * 0.5
+}));
+
+function draw(t) {
+  const C = CONFIG.colors, D = CONFIG.duration;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+
+  const gather = seg(t, 0, D * 0.45);                    // particles spiral inward
+  const ringK = seg(t, D * 0.3, D * 0.65);               // ring draws itself
+  const titleK = seg(t, D * 0.55, D * 0.85);             // title reveals
+
+  for (const p of PARTICLES) {
+    const a = p.angle + t * p.drift * 0.25;
+    const r = lerp(p.radius * 1.9, p.radius, gather);
+    ctx.globalAlpha = 0.25 + 0.75 * gather;
+    ctx.fillStyle = C.gold;
+    ctx.beginPath();
+    ctx.arc(CX + Math.cos(a) * r, CY + Math.sin(a) * r * 0.62, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (ringK > 0) {
+    ctx.strokeStyle = C.gold; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(CX, CY, 215, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringK);
+    ctx.stroke();
+  }
+
+  ctx.textAlign = "center";
+  if (titleK > 0) {
+    ctx.globalAlpha = titleK;
+    ctx.fillStyle = C.ink;
+    ctx.font = `700 ${Math.round(lerp(46, 64, titleK))}px Georgia,serif`;
+    ctx.fillText(CONFIG.title, CX, CY + 12);
+    ctx.fillStyle = C.muted; ctx.font = "italic 28px Georgia,serif";
+    ctx.fillText(CONFIG.subtitle, CX, CY + 62);
+    ctx.globalAlpha = 1;
+  }
+
+  for (const [a, b, caption] of CONFIG.beats) {
+    if (t >= a && t < b) {
+      ctx.fillStyle = C.muted; ctx.font = "400 24px system-ui,sans-serif";
+      ctx.fillText(caption, CX, H - 92);
+    }
+  }
+  ctx.fillStyle = "rgba(243,231,207,.18)"; ctx.fillRect(140, H - 58, W - 280, 6);
+  ctx.fillStyle = C.gold;
+  ctx.fillRect(140, H - 58, (W - 280) * clamp01(t / D), 6);
+}
+
+let start = null;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(now) {
+  if (start === null) start = now;
+  const t = (now - start) / 1000;
+  draw(Math.min(t, CONFIG.duration));
+  if (t < CONFIG.duration) requestAnimationFrame(frame);
+}
+function play() {
+  start = null;
+  if (reduced) draw(CONFIG.duration);
+  else requestAnimationFrame(frame);
+}
+document.getElementById("replay").addEventListener("click", play);
+play();
+</script>
+</body>
+</html>
